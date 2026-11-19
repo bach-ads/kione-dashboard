@@ -34,6 +34,11 @@ jobs:
         run: node kione-dashboard/scripts/update-data.mjs
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+      - name: Qualidade do lead (planilha, sem dados pessoais)
+        run: node kione-dashboard/scripts/update-lead-quality.mjs
+        continue-on-error: true
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
