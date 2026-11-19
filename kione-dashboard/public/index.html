@@ -53,6 +53,7 @@ th:first-child,td:first-child{text-align:left}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .tabs button{background:var(--card);color:var(--tx2);border:1px solid var(--bd);border-radius:10px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
 .tabs button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.tabs.sub{margin-top:-2px}.tabs.sub button{padding:7px 14px;font-size:12px;border-radius:999px}
 [hidden]{display:none!important}
 .note2{font-size:12px;color:var(--tx2);margin:-6px 0 14px}
 @media(max-width:760px){.row{grid-template-columns:1fr}}
@@ -71,6 +72,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--bd)}
   </div>
 </div>
 <div class="tabs" id="tabs"></div>
+<div class="tabs sub" id="vw" hidden><button data-v="d">Desempenho dos anúncios</button><button data-v="q">Qualidade do Lead</button></div>
 <div class="pre" id="pre"></div>
 <div class="sum" id="sum"></div>
 <div class="note2" id="stl" hidden style="color:var(--acc)"></div>
@@ -78,6 +80,17 @@ tr.tot td{font-weight:700;border-top:2px solid var(--bd)}
 <div class="g4" id="hero"></div>
 <div class="g6" id="sec"></div> <div class="g4" id="ter"></div>
 <div id="ov" hidden><div class="c" style="margin-bottom:16px"><h3>Investimento diário por conta</h3><div class="h">Quanto foi investido em cada conta, dia a dia</div><div class="ch"><canvas id="c3"></canvas></div></div><div class="c tw"><h3>Resumo por conta</h3><div class="h">Cada conta tem um objetivo diferente, por isso os resultados não são somados</div><div id="otb"></div></div></div>
+<div id="lq" hidden>
+<div class="g4" id="q1"></div><div class="g4" id="q2"></div>
+<div class="row">
+  <div class="c"><h3>Em que etapa estão os leads</h3><div class="h">Situação atual de cada lead no CRM da Kione</div><div class="ch"><canvas id="cq1"></canvas></div></div>
+  <div class="c"><h3>Leads por dia, por qualidade</h3><div class="h">Qualificados x em análise x descartados, pela data em que o lead chegou</div><div class="ch"><canvas id="cq2"></canvas></div></div>
+</div>
+<div class="c tw" style="margin-bottom:16px"><h3>Qualidade por campanha</h3><div class="h">Custo por lead qualificado usa o investimento da campanha no Meta</div><div id="qt1"></div></div>
+<div class="c tw" style="margin-bottom:16px"><h3>Qualidade por anúncio</h3><div class="h">Quais criativos trazem leads que avançam</div><div id="qt2"></div></div>
+<div class="c tw" style="margin-bottom:16px"><h3>O que o lead respondeu no formulário</h3><div class="h">% de leads qualificados em cada resposta: ajuda a ajustar as perguntas e o público</div><div id="qt3"></div></div>
+<p class="nt" id="qnote"></p>
+</div>
 <div id="ac">
 <div class="row">
   <div class="c"><h3>Caminho do anúncio até o lead</h3><div class="h">Quantas pessoas viram, clicaram e deixaram contato</div><div class="fun" id="fun"></div></div>
@@ -110,7 +123,7 @@ const brl=v=>v==null?'—':v.toLocaleString('pt-BR',{style:'currency',currency:'
 const num=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
 const r0=v=>'R$ '+Math.round(v);
 const pct=v=>v==null?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
-let a=1,b=1,cp='all',ac='all',c1,c2,c3;
+let a=1,b=1,cp='all',ac='all',vw='d',c1,c2,c3,cq1,cq2,LQ=null,RQ=[];
 function sums(k,x,y,c){const o={sp:0,im:0,rc:0,lk:0,uq:0,rs:0,fl:0,vp:0,cv:0},ex=k==='exp';
  (RA[k]||[]).forEach(r=>{if(r[0]>=x&&r[0]<=y&&(c==='all'||r[1]==c)){o.sp+=r[2];o.im+=r[3];o.rc+=r[4];o.lk+=r[5];o.uq+=ex?r[6]:r[5];o.rs+=r[7];o.fl+=r[8]||0;o.vp+=r[9]||0;o.cv+=r[10]||0}});
  return o}
@@ -126,7 +139,11 @@ function render(){
  $('f').value=iso(a);$('t').value=iso(b);
  if(lastAc!==ac){lastAc=ac;cp='all';fillCamp()}
  $('cpw').hidden=ac==='all';
- $('ov').hidden=ac!=='all';$('ac').hidden=ac==='all';
+ const Q=ac==='exp'&&vw==='q';
+ $('vw').hidden=ac!=='exp';document.querySelectorAll('#vw button').forEach(x=>x.classList.toggle('on',x.dataset.v===vw));
+ $('ov').hidden=ac!=='all';$('ac').hidden=ac==='all'||Q;$('lq').hidden=!Q;
+ if(Q){['hero','sec','ter'].forEach(i=>{$(i).innerHTML='';$(i).hidden=true});$('nt2').hidden=true;quality();return}
+ ['hero','sec','ter'].forEach(i=>$(i).hidden=false);
  ac==='all'?overview():account();
 }
 function overview(){
@@ -216,6 +233,7 @@ function campTable(X,goal){
 function setR(x,y){a=Math.max(1,Math.min(x,N));b=Math.max(a,Math.min(y,N));render()}
 $('tabs').innerHTML='<button data-k="all">Visão geral</button>'+A.map(x=>`<button data-k="${x.k}">${x.n}</button>`).join('');
 document.querySelectorAll('#tabs button').forEach(t=>t.onclick=()=>{ac=t.dataset.k;render()});
+document.querySelectorAll('#vw button').forEach(t=>t.onclick=()=>{vw=t.dataset.v;render()});
 $('f').onchange=e=>{if(e.target.value)setR(day(e.target.value),Math.max(b,day(e.target.value)))};
 $('t').onchange=e=>{if(e.target.value)setR(Math.min(a,day(e.target.value)),day(e.target.value))};
 $('cp').onchange=e=>{cp=e.target.value;render()};
@@ -229,6 +247,64 @@ c2=new Chart($('c2'),{data:{labels:[],datasets:[{type:'bar',label:'Custo por res
  options:{...base,plugins:{legend:{display:true,labels:{usePointStyle:true}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+brl(c.parsed.y)}}},scales:{x:base.scales.x,y:{beginAtZero:true,ticks:{callback:v=>'R$ '+v}}}}});
 c3=new Chart($('c3'),{type:'bar',data:{labels:[],datasets:A.map((x,i)=>({label:x.n,data:[],backgroundColor:COL[i],stack:'s'}))},
  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{usePointStyle:true}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+brl(c.parsed.y)}}},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{callback:v=>'R$ '+v}}}}});
+
+const ST=[['venda','Venda','#4CAF50'],['comprometido','Comprometido','#8BC34A'],['reuniao','Reunião','#F9B233'],['qualificado','Qualificado','#E8C26A'],['potencial','Potencial (em análise)','#8c8c8c'],['perdido','Perdido','#c0504d'],['desqualificado','Desqualificado','#7a2f2f'],['outros','Sem status','#4d4d4d']];
+const QUAL=['qualificado','reuniao','comprometido','venda'],AVAN=['reuniao','comprometido','venda'],DESC=['perdido','desqualificado'];
+const cnt=(o,l)=>l.reduce((t,k)=>t+(o[k]||0),0);
+function qAgg(x,y,name,keyf){const m={};(RQ||[]).forEach(r=>{if(r.d<x||r.d>y||(name!=null&&r.camp!==name))return;const k=keyf?keyf(r):'_';(m[k]=m[k]||{})[r.st]=(m[k][r.st]||0)+r.n});return m}
+function qMet(o){const t=Object.values(o).reduce((s,v)=>s+v,0),q=cnt(o,QUAL),av=cnt(o,AVAN),d=cnt(o,DESC);return {t,q,av,d,v:o.venda||0,an:o.potencial||0,pq:t?q/t*100:null,pa:t?av/t*100:null,pd:t?d/t*100:null}}
+const qchip=(ok,t)=>chip(ok,t);
+function quality(){
+ const nm=cp==='all'?null:(NM.exp||[])[cp];
+ const nmsp=cp==='all'?'todas as campanhas':nm;
+ if(!LQ){$('sum').textContent='Os dados de qualidade ainda não foram carregados. Rode a atualização (workflow) ao menos uma vez após ativar esta aba.';['q1','q2'].forEach(i=>$(i).innerHTML='');return}
+ const n=b-a+1,pa=a-n,tot=qAgg(a,b,nm,null)._||{},m=qMet(tot);
+ const sp=sums('exp',a,b,cp).sp,spA=sums('exp',a,b,'all').sp;
+ const prev=pa>=1?qMet(qAgg(pa,a-1,nm,null)._||{}):null;
+ const cq=m.q?sp/m.q:null,cr=m.av?sp/m.av:null;
+ let t=`De <b>${lab(a)}</b> a <b>${lab(b)}</b> (${esc(nmsp)}), chegaram <b>${num(m.t)}</b> leads no CRM`;
+ if(m.t)t+=`: <b>${num(m.q)}</b> qualificados (<b>${pct(m.pq)}</b>), <b>${num(m.av)}</b> chegaram a reunião ou além e <b>${num(m.d)}</b> foram descartados`;
+ if(cq!=null)t+=`. Cada lead qualificado custou <b>${brl(cq)}</b>`;
+ $('sum').innerHTML=t+'.';
+ const dd=(c,p,low)=>p==null?'':dl(c,p,low);
+ $('q1').innerHTML=
+  card('Leads no CRM',num(m.t),'Leads da planilha na data de chegada (sem testes e duplicados)',dd(m.t,prev&&prev.t,false),1)+
+  card('Leads qualificados',num(m.q),'Qualificado, Reunião, Comprometido ou Venda',(m.pq!=null?`<div class="d neu">${pct(m.pq)} dos leads</div>`:'')+dd(m.q,prev&&prev.q,false),1)+
+  card('Reunião ou além',num(m.av),'Chegaram a reunião, compromisso ou venda',(m.pa!=null?`<div class="d neu">${pct(m.pa)} dos leads</div>`:'')+dd(m.av,prev&&prev.av,false),1)+
+  card('Descartados',num(m.d),'Perdidos + desqualificados',(m.pd!=null?`<div class="d neu">${pct(m.pd)} dos leads</div>`:'')+dd(m.d,prev&&prev.d,true),1);
+ const sig=(f)=>{let q=0,t=0;(RQ||[]).forEach(r=>{if(r.d<a||r.d>b||(nm!=null&&r.camp!==nm)||!f(r))return;t+=r.n;if(QUAL.includes(r.st))q+=r.n});return t?q/t*100:null};
+ const hi=(RQ||[]).reduce((s,r)=>s+(r.d>=a&&r.d<=b&&(nm==null||r.camp===nm)&&r.hi?r.n:0),0);
+ const ideal=sig(r=>r.ded&&r.inv);
+ $('q2').innerHTML=
+  card('Custo por lead qualificado',brl(cq),'Investimento ÷ leads qualificados',(cq!=null?qchip(cq<=META.cpl*2,cq<=META.cpl*2?'Até 2x a meta de CPL':'Acima de 2x a meta de CPL'):''))+
+  card('Custo por reunião',brl(cr),'Investimento ÷ leads que chegaram a reunião ou além')+
+  card('Perfil ideal',ideal==null?'—':pct(ideal),'% qualificados entre quem marcou dedicação integral e investimento imediato > R$ 8 mil')+
+  card('Alta intenção',num(hi),'Leads marcados como "High Intent" na planilha');
+ // etapas
+ const byS=ST.map(([k])=>tot[k]||0);
+ cq1.data.labels=ST.map(x=>x[1]);cq1.data.datasets[0].data=byS;cq1.data.datasets[0].backgroundColor=ST.map(x=>x[2]);cq1.update();
+ // diário
+ const L=[],g=[[],[],[]];
+ for(let d=a;d<=b;d++){L.push(lab(d));const o=((qAgg(d,d,nm,null))._)||{};g[0].push(cnt(o,QUAL));g[1].push((o.potencial||0)+(o.outros||0));g[2].push(cnt(o,DESC))}
+ cq2.data.labels=L;cq2.data.datasets.forEach((ds,i)=>ds.data=g[i]);cq2.update();
+ // tabelas
+ const trow=(cells,cls)=>`<tr${cls?` class="${cls}"`:''}>`+cells.map((v,i)=>`<td class="${i?'n':'nm'}">${v}</td>`).join('')+'</tr>';
+ const thead=h=>'<thead><tr>'+h.map((x,i)=>`<th class="${i?'n':'nm'}">${x}</th>`).join('')+'</tr></thead>';
+ const camps=qAgg(a,b,null,r=>r.camp);
+ const spByName={};(NM.exp||[]).forEach((c,i)=>spByName[c]=sums('exp',a,b,String(i)).sp);
+ let h1=Object.entries(camps).map(([k,o])=>({k,o,m:qMet(o)})).sort((x,y)=>y.m.t-x.m.t).map(({k,o,m:mm})=>{const s=spByName[k];return trow([esc(k),num(mm.t),num(mm.q),pct(mm.pq),num(mm.av),num(mm.d),s!=null&&mm.q?brl(s/mm.q):'—',s!=null&&mm.av?brl(s/mm.av):'—'])}).join('');
+ $('qt1').innerHTML=`<table>${thead(['Campanha','Leads','Qualificados','% qualif.','Reunião+','Descartados','Custo/qualificado','Custo/reunião'])}<tbody>${h1}</tbody></table>`;
+ const ads=qAgg(a,b,nm,r=>r.ad);
+ let h2=Object.entries(ads).map(([k,o])=>({k,m:qMet(o)})).sort((x,y)=>y.m.t-x.m.t).map(({k,m:mm})=>trow([esc(k),num(mm.t),num(mm.q),pct(mm.pq),num(mm.av),num(mm.d)])).join('');
+ $('qt2').innerHTML=`<table>${thead(['Anúncio','Leads','Qualificados','% qualif.','Reunião+','Descartados'])}<tbody>${h2}</tbody></table>`;
+ const F=[['Dedicação','ded','Integral e exclusiva','Em transição / parcial'],['Investimento inicial','inv','Tem mais de R$ 8 mil imediato','Precisa parcelar no cartão'],['Visitas e entregas','car','Carro próprio','Outro meio']];
+ let h3='';F.forEach(([t,f,y,nn])=>{[[1,y],[0,nn]].forEach(([v,l])=>{const s=sig(r=>r[f]===v);let tt=0;(RQ||[]).forEach(r=>{if(r.d>=a&&r.d<=b&&(nm==null||r.camp===nm)&&r[f]===v)tt+=r.n});h3+=trow([t+': '+l,num(tt),s==null?'—':pct(s)])})});
+ $('qt3').innerHTML=`<table>${thead(['Resposta','Leads','% qualificados'])}<tbody>${h3}</tbody></table>`;
+ const mt=LQ.meta||{};
+ $('qnote').textContent=`Fonte: planilha de cadastro (aba Cadastro - Lógica Condicional), atualizada em ${new Date(LQ.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Leads contados pela data de chegada (fuso de Brasília); ${mt.testes||0} testes e ${mt.duplicados||0} telefones repetidos foram ignorados. Qualificado = Qualificado, Reunião, Comprometido ou Venda; Potencial = ainda em análise; descartado = Perdido ou Desqualificado. O número de leads aqui pode diferir do Meta (leads do Meta incluem os que não chegaram à planilha). Nenhum dado pessoal é publicado.`;
+}
+cq1=new Chart($('cq1'),{type:'bar',data:{labels:[],datasets:[{data:[],borderRadius:3}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{grid:{display:false}}}}});
+cq2=new Chart($('cq2'),{type:'bar',data:{labels:[],datasets:[{label:'Qualificados',data:[],backgroundColor:'#F9B233',stack:'s'},{label:'Em análise',data:[],backgroundColor:'#8c8c8c',stack:'s'},{label:'Descartados',data:[],backgroundColor:'#7a2f2f',stack:'s'}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom',labels:{usePointStyle:true}}},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0}}}}});
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const fmtD=s=>s.slice(8)+'/'+s.slice(5,7)+'/'+s.slice(0,4);
 async function boot(){
@@ -236,6 +312,7 @@ async function boot(){
  try{const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);J=await r.json()}
  catch(e){$('sum').textContent='Não foi possível carregar os dados agora. Atualize a página em instantes.';return}
  START=new Date(J.start+'T00:00:00Z');N=day(J.end);
+ try{const rq=await fetch('leads-quality.json?t='+Date.now(),{cache:'no-store'});if(rq.ok){LQ=await rq.json();RQ=LQ.rows.map(r=>({d:day(r[0]),camp:r[1],ad:r[2],st:r[3],pl:r[4],ded:r[5],inv:r[6],car:r[7],hi:r[8],n:r[9]})).filter(r=>r.d>=1&&r.d<=N)}}catch(e){LQ=null}
  RA={};NM={};
  A.forEach(x=>{RA[x.k]=[];NM[x.k]=[]});
  A.forEach(x=>(J.rows[x.k]||[]).forEach(r=>{const d=day(r[0]);if(d<1||d>N)return;let i=NM[x.k].indexOf(r[1]);if(i<0){NM[x.k].push(r[1]);i=NM[x.k].length-1}RA[x.k].push([d,i,r[2],r[3],r[4],r[5],r[6],r[7],r[8]||0,r[9]||0,r[10]||0])}));
