@@ -63,16 +63,16 @@ function resultOf(acc, r, link) {
 }
 
 // Lê um campo extra (um por vez, para que um nome inválido não derrube os outros)
-async function pullField(acc, since, until, field) {
+async function pullField(acc, since, until, field, level = 'campaign') {
   const map = new Map();
   const params = new URLSearchParams({
-    level: 'campaign', time_increment: '1', time_range: JSON.stringify({ since, until }),
-    fields: 'campaign_id,' + field, limit: '100', access_token: TOKEN,
+    level, time_increment: '1', time_range: JSON.stringify({ since, until }),
+    fields: level + '_id,' + field, limit: '100', access_token: TOKEN,
   });
   let url = `https://graph.facebook.com/${VERSION}/act_${acc.id}/insights?${params}`;
   while (url) {
     const body = await getJson(url);
-    for (const r of body.data || []) map.set(r.date_start + '|' + r.campaign_id, numOf(r[field]));
+    for (const r of body.data || []) map.set(r.date_start + '|' + r[level + '_id'], numOf(r[field]));
     url = body.paging?.next || null;
   }
   return map;
@@ -126,6 +126,48 @@ async function fetchAccount(acc) {
   return { rows, seen };
 }
 
+// Desempenho por criativo (nível do anúncio) — só para contas com "ads": true em accounts.json
+async function fetchAds(acc) {
+  const rows = [], state = {};
+  for (const [since, until] of windows(START, today)) {
+    const params = new URLSearchParams({
+      level: 'ad', time_increment: '1', time_range: JSON.stringify({ since, until }),
+      fields: 'ad_id,ad_name,campaign_name,spend,impressions,reach,inline_link_clicks', limit: '100', access_token: TOKEN,
+    });
+    const raw = [];
+    let url = `https://graph.facebook.com/${VERSION}/act_${acc.id}/insights?${params}`;
+    while (url) { const body = await getJson(url); raw.push(...(body.data || [])); url = body.paging?.next || null; }
+    const ex = new Map();
+    for (const f of ['instagram_profile_follow', 'instagram_profile_visits']) {
+      if (state[f] === false) continue;
+      try { for (const [k, v] of await pullField(acc, since, until, f, 'ad')) ex.set(k + '|' + f, v); }
+      catch (e) { state[f] = false; console.log(`::warning::${acc.name} (criativos): não foi possível ler "${f}" (${e.message.slice(0, 120)}).`); }
+    }
+    for (const r of raw) {
+      const spend = Number(r.spend || 0), imp = Number(r.impressions || 0);
+      if (!spend && !imp) continue;
+      const key = r.date_start + '|' + r.ad_id;
+      rows.push([r.date_start, r.campaign_name, r.ad_name, +spend.toFixed(2), imp, Number(r.reach || 0), Number(r.inline_link_clicks || 0),
+        ex.get(key + '|instagram_profile_visits') || 0, ex.get(key + '|instagram_profile_follow') || 0]);
+    }
+  }
+  rows.sort((a, b) => a[0].localeCompare(b[0]));
+  return rows;
+}
+
+// Campanhas ativas no momento (para o filtro "somente campanhas ativas")
+async function fetchActive(acc) {
+  const names = [];
+  const params = new URLSearchParams({ fields: 'name,effective_status', limit: '200', access_token: TOKEN });
+  let url = `https://graph.facebook.com/${VERSION}/act_${acc.id}/campaigns?${params}`;
+  while (url) {
+    const body = await getJson(url);
+    for (const c of body.data || []) if (c.effective_status === 'ACTIVE') names.push(c.name);
+    url = body.paging?.next || null;
+  }
+  return names;
+}
+
 let prevCache;
 async function loadPrev() {
   if (prevCache !== undefined) return prevCache;
@@ -140,7 +182,7 @@ async function loadPrev() {
   return prevCache;
 }
 
-const out = { updatedAt: new Date().toISOString(), start: START, end: today, rows: {}, stale: [] };
+const out = { updatedAt: new Date().toISOString(), start: START, end: today, rows: {}, ads: {}, active: {}, stale: [] };
 for (const acc of accounts) {
   let rows, seen = {};
   try { ({ rows, seen } = await fetchAccount(acc)); }
@@ -154,6 +196,19 @@ for (const acc of accounts) {
     console.log(`::warning::${acc.name}: usando os dados já publicados (até ${until}) porque o Meta não respondeu.`);
   }
   out.rows[acc.key] = rows;
+  // Extras: nunca derrubam a publicação; se falharem, reaproveita o que já estava publicado
+  try { out.active[acc.key] = await fetchActive(acc); }
+  catch (e) {
+    const prev = await loadPrev(); if (prev?.active?.[acc.key]) out.active[acc.key] = prev.active[acc.key];
+    console.log(`::warning::${acc.name}: não foi possível ler as campanhas ativas (${e.message.slice(0, 120)}).`);
+  }
+  if (acc.ads) {
+    try { out.ads[acc.key] = await fetchAds(acc); console.log(`${acc.name}: ${out.ads[acc.key].length} linhas por criativo`); }
+    catch (e) {
+      const prev = await loadPrev(); out.ads[acc.key] = prev?.ads?.[acc.key] || [];
+      console.log(`::warning::${acc.name}: não foi possível ler o desempenho por criativo (${e.message.slice(0, 120)}).`);
+    }
+  }
   const t = rows.reduce((s, r) => [s[0] + r[2], s[1] + r[7], s[2] + (r[8] || 0), s[3] + (r[9] || 0), s[4] + (r[10] || 0)], [0, 0, 0, 0, 0]);
   console.log(`${acc.name}: ${rows.length} linhas | gasto R$ ${t[0].toFixed(2)} | resultados ${t[1]} | seguidores ${t[2]} | visitas ao perfil ${t[3]} | conversas iniciadas ${t[4]}`);
   const types = Object.entries(seen).sort((a, b) => b[1] - a[1]);
