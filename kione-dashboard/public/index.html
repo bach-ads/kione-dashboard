@@ -53,6 +53,7 @@ th:first-child,td:first-child{text-align:left}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .tabs button{background:var(--card);color:var(--tx2);border:1px solid var(--bd);border-radius:10px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
 .tabs button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.ck{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--tx2);cursor:pointer;padding-top:20px;text-transform:none;letter-spacing:0}.ck input{accent-color:#F9B233;width:15px;height:15px}
 .tabs.sub{margin-top:-2px}.tabs.sub button{padding:7px 14px;font-size:12px;border-radius:999px}
 [hidden]{display:none!important}
 .note2{font-size:12px;color:var(--tx2);margin:-6px 0 14px}
@@ -69,6 +70,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--bd)}
     <div><label for="f">De</label><input type="date" id="f"></div>
     <div><label for="t">Até</label><input type="date" id="t"></div>
     <div id="cpw"><label for="cp">Campanha</label><select id="cp"><option value="all">Todas as campanhas</option></select></div>
+    <div id="atw" hidden><label class="ck"><input type="checkbox" id="at"> Somente campanhas ativas</label></div>
   </div>
 </div>
 <div class="tabs" id="tabs"></div>
@@ -97,6 +99,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--bd)}
   <div class="c"><h3 id="t1">Leads por dia</h3><div class="h" id="h1">Quantos contatos chegaram a cada dia</div><div class="ch"><canvas id="c1"></canvas></div></div>
 </div>
 <div class="c" style="margin-bottom:16px"><h3 id="t2">Custo por lead por dia</h3><div class="h" id="h2">Linha tracejada = meta de R$ 30. Barras abaixo da linha estão dentro da meta</div><div class="ch"><canvas id="c2"></canvas></div></div>
+<div class="c tw" id="crw" style="margin-bottom:16px" hidden><h3>Desempenho por criativo</h3><div class="h">Cada anúncio (criativo) da conta, dentro da campanha. Clique no título da coluna para ordenar</div><div id="cr"></div></div>
 <div class="c tw" id="tbw"><h3>Desempenho por campanha</h3><div id="tb"></div></div>
 </div>
 <p class="nt"><span id="ft"></span> Resultado de cada conta: Expansão = leads (formulários); Eventos e RH = conversas iniciadas; Acelera Distribuidor = visitas ao perfil; Impulsionamentos MKT = cliques no link (campanhas de tráfego). Metas (custo por lead R$ 40, CPM R$ 30, CTR 0,80%) valem só para a Expansão. Seguidores no Instagram: seguidores do perfil atribuídos aos anúncios (informado pelo Meta). Conversão de seguidores = seguidores ÷ visitas ao perfil. Taxa de Avanço = leads ÷ cliques únicos no link. Alcance é a soma dos alcances diários, por isso pode ser maior que o alcance real (pessoas únicas). A comparação com o período anterior só aparece quando existe um período do mesmo tamanho antes do selecionado.</p>
@@ -110,7 +113,7 @@ const A=[
  {k:'eve',n:'Kione Eventos',rl:'Conversas iniciadas',rs:'conversa'},
  {k:'rh',n:'Kione RH',rl:'Conversas iniciadas',rs:'conversa'},
  {k:'ace',n:'Acelera Distribuidor',rl:'Visitas ao perfil',rs:'visita'},
- {k:'imp',n:'Impulsionamentos MKT',rl:'Cliques no link',rs:'clique',proxy:1}];
+ {k:'imp',n:'Impulsionamentos MKT',rl:'Cliques no link',rs:'clique',proxy:1,brand:1}];
 const COL=['#F9B233','#FFFFFF','#8c8c8c','#A8741A','#4d4d4d'];
 const $=i=>document.getElementById(i);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -123,12 +126,13 @@ const brl=v=>v==null?'—':v.toLocaleString('pt-BR',{style:'currency',currency:'
 const num=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
 const r0=v=>'R$ '+Math.round(v);
 const pct=v=>v==null?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
-let a=1,b=1,cp='all',ac='all',vw='d',c1,c2,c3,cq1,cq2,LQ=null,RQ=[];
+let ACT=null,ADS=[],onlyAct=false,CS={i:2,d:-1},a=1,b=1,cp='all',ac='all',vw='d',c1,c2,c3,cq1,cq2,LQ=null,RQ=[];
+const isAct=(k,i)=>!onlyAct||!ACT||!ACT[k]||ACT[k].has((NM[k]||[])[i]);
 function sums(k,x,y,c){const o={sp:0,im:0,rc:0,lk:0,uq:0,rs:0,fl:0,vp:0,cv:0},ex=k==='exp';
- (RA[k]||[]).forEach(r=>{if(r[0]>=x&&r[0]<=y&&(c==='all'||r[1]==c)){o.sp+=r[2];o.im+=r[3];o.rc+=r[4];o.lk+=r[5];o.uq+=ex?r[6]:r[5];o.rs+=r[7];o.fl+=r[8]||0;o.vp+=r[9]||0;o.cv+=r[10]||0}});
+ (RA[k]||[]).forEach(r=>{if(r[0]>=x&&r[0]<=y&&(c==='all'?isAct(k,r[1]):r[1]==c)){o.sp+=r[2];o.im+=r[3];o.rc+=r[4];o.lk+=r[5];o.uq+=ex?r[6]:r[5];o.rs+=r[7];o.fl+=r[8]||0;o.vp+=r[9]||0;o.cv+=r[10]||0}});
  return o}
-function fillCamp(){const nm=NM[ac]||[];$('cp').innerHTML='<option value="all">Todas as campanhas</option>'+nm.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('');$('cp').value='all'}
-function met(o){return {sp:o.sp,rs:o.rs,im:o.im,rc:o.rc,uq:o.uq,lk:o.lk,fl:o.fl,cpf:o.fl?o.sp/o.fl:null,vp:o.vp,cv:o.cv,fconv:o.vp?o.fl/o.vp*100:null,cps:o.cv?o.sp/o.cv:null,cpr:o.rs?o.sp/o.rs:null,cpc:o.lk?o.sp/o.lk:null,ctr:o.im?o.lk/o.im*100:null,cpm:o.im?o.sp/o.im*1000:null,conv:o.uq?o.rs/o.uq*100:null}}
+function fillCamp(){const nm=NM[ac]||[];$('cp').innerHTML='<option value="all">'+(onlyAct?'Todas as campanhas ativas':'Todas as campanhas')+'</option>'+nm.map((n,i)=>isAct(ac,i)?`<option value="${i}">${esc(n)}</option>`:'').join('');$('cp').value='all'}
+function met(o){return {sp:o.sp,rs:o.rs,im:o.im,rc:o.rc,uq:o.uq,lk:o.lk,fl:o.fl,cpf:o.fl?o.sp/o.fl:null,vp:o.vp,cv:o.cv,fconv:o.vp?o.fl/o.vp*100:null,cps:o.cv?o.sp/o.cv:null,cpr:o.rs?o.sp/o.rs:null,cpv:o.vp?o.sp/o.vp:null,cpc:o.lk?o.sp/o.lk:null,ctr:o.im?o.lk/o.im*100:null,cpm:o.im?o.sp/o.im*1000:null,conv:o.uq?o.rs/o.uq*100:null}}
 function dl(cur,prev,lowGood){if(prev==null||cur==null||!prev)return '';const p=(cur-prev)/prev*100;if(Math.abs(p)<0.05)return '<div class="d neu">= igual ao período anterior</div>';
  const good=(p>0)!==!!lowGood;return `<div class="d ${good?'good':'bad'}">${p>0?'▲':'▼'} ${Math.abs(p).toLocaleString('pt-BR',{maximumFractionDigits:1})}% vs. período anterior</div>`}
 function chip(ok,t){return `<span class="chip ${ok?'good':'bad'}">${t}</span>`}
@@ -139,10 +143,11 @@ function render(){
  $('f').value=iso(a);$('t').value=iso(b);
  if(lastAc!==ac){lastAc=ac;cp='all';fillCamp()}
  $('cpw').hidden=ac==='all';
+ $('atw').hidden=!ACT||(ac==='exp'&&vw==='q');$('at').checked=onlyAct;$('crw').hidden=ac!=='imp'||vw==='q';
  const Q=ac==='exp'&&vw==='q';
  $('vw').hidden=ac!=='exp';document.querySelectorAll('#vw button').forEach(x=>x.classList.toggle('on',x.dataset.v===vw));
  $('ov').hidden=ac!=='all';$('ac').hidden=ac==='all'||Q;$('lq').hidden=!Q;
- if(Q){['hero','sec','ter'].forEach(i=>{$(i).innerHTML='';$(i).hidden=true});$('nt2').hidden=true;quality();return}
+ if(Q){['hero','sec','ter'].forEach(i=>{$(i).innerHTML='';$(i).hidden=true});$('nt2').hidden=true;const oa=onlyAct;onlyAct=false;quality();onlyAct=oa;return}
  ['hero','sec','ter'].forEach(i=>$(i).hidden=false);
  ac==='all'?overview():account();
 }
@@ -172,7 +177,8 @@ function account(){
  if(m.cpr!=null){s+=`, a <b>${brl(m.cpr)}</b> por ${X.rs}`;if(goal)s+=` — <span class="${m.cpr<=META.cpl?'good':'bad'}">${m.cpr<=META.cpl?'dentro':'acima'} da meta de ${brl(META.cpl)}</span>`}
  if(m.fl)s+=` e <b>${num(m.fl)}</b> novos seguidores no Instagram`;
  $('sum').innerHTML=s+'.';
- $('nt2').hidden=!X.proxy;$('nt2').textContent=X.proxy?'Nesta conta o resultado considerado é o número de cliques no link (campanhas de tráfego).':'';
+ if(X.brand){let t=`No período de <b>${lab(a)}</b> a <b>${lab(b)}</b>, foram investidos <b>${brl(m.sp)}</b>, com <b>${num(m.vp)}</b> visitas ao perfil`+(m.cpv!=null?` (<b>${brl(m.cpv)}</b> por visita)`:'')+` e <b>${num(m.fl)}</b> novos seguidores no Instagram`+(m.cpf!=null?` (<b>${brl(m.cpf)}</b> por seguidor)`:'')+'.';$('sum').innerHTML=t}
+ $('nt2').hidden=!X.proxy;$('nt2').textContent=X.proxy?'Nesta conta o foco são visitas ao perfil e seguidores no Instagram; cliques no link, CPC, CPM, impressões e CTR são métricas secundárias.':'';
  const T=goal?'':'';
  $('hero').innerHTML=
   card('Valor investido',brl(m.sp),'Total gasto em anúncios',dl(m.sp,P('sp'),false),1)+
@@ -201,6 +207,21 @@ function account(){
    card('Conversão de seguidores',pct(m.fconv),'De cada 100 visitas ao perfil, quantas viram seguidor',dl(m.fconv,P('fconv'),false))+
    card('Conversas iniciadas',num(m.cv),m.cv?brl(m.cps)+' por conversa iniciada':'Conversas iniciadas pelos anúncios',dl(m.cv,P('cv'),false));
  } else $('ter').innerHTML='';
+ if(X.brand){
+  $('hero').innerHTML=
+   card('Valor investido',brl(m.sp),'Total gasto em anúncios',dl(m.sp,P('sp'),false),1)+
+   card('Seguidores no Instagram',num(m.fl),m.fl?'Seguidores atribuídos aos anúncios':'Nenhum seguidor atribuído aos anúncios no período',dl(m.fl,P('fl'),false),1)+
+   card('Custo por visita',brl(m.cpv),num(m.vp)+' visitas ao perfil do Instagram',dl(m.cpv,P('cpv'),true),1)+
+   card('Custo por seguidor',brl(m.cpf),'Investimento ÷ seguidores atribuídos',dl(m.cpf,P('cpf'),true),1);
+  $('sec').innerHTML=
+   card('Alcance*',num(m.rc),'Pessoas atingidas',dl(m.rc,P('rc'),false))+
+   card('Cliques no link',num(m.lk),'Cliques que levaram à página',dl(m.lk,P('lk'),false))+
+   card('CPC (link)',brl(m.cpc),'Custo por clique (quanto menor, melhor)',dl(m.cpc,P('cpc'),true))+
+   card('CPM',brl(m.cpm),'Custo por mil impressões',dl(m.cpm,P('cpm'),true))+
+   card('Impressões',num(m.im),'Vezes que o anúncio apareceu',dl(m.im,P('im'),false))+
+   card('CTR (link)',pct(m.ctr),'Cliques ÷ impressões',dl(m.ctr,P('ctr'),false));
+  $('ter').innerHTML='';creatives();
+ }
  const steps=X.proxy?[[num(m.im),'Impressões (anúncio exibido)',100],[num(m.lk),'Cliques no link',60]]:[[num(m.im),'Impressões (anúncio exibido)',100],[num(m.lk),'Cliques no link',72],[num(m.rs),RL,46]];
  $('fun').innerHTML=steps.map((t,i)=>(i?`<div class="ar">↓ ${i==1?'CTR '+pct(m.ctr):pct(m.lk?m.rs/m.lk*100:null)+(goal?' viram lead':' por clique')}</div>`:'')+`<div class="st" style="width:${t[2]}%"><b>${t[0]}</b>${t[1]}</div>`).join('');
  const ds=[];for(let d=a;d<=b;d++)ds.push(d);
@@ -216,9 +237,24 @@ function account(){
 }
 let TS={i:1,d:-1};
 const CF=[esc,brl,pct,num,brl,num,num,num,num,brl,pct,brl];
+
+function creatives(){
+ const nm=cp==='all'?null:(NM.imp||[])[cp];const mp={};
+ ADS.forEach(r=>{if(r.d<a||r.d>b)return;if(nm!=null&&r.camp!==nm)return;if(nm==null&&onlyAct&&ACT&&ACT.imp&&!ACT.imp.has(r.camp))return;
+  const k=r.camp+'\u0001'+r.ad;const o=mp[k]=mp[k]||{ad:r.ad,camp:r.camp,sp:0,im:0,rc:0,lk:0,vp:0,fl:0};o.sp+=r.sp;o.im+=r.im;o.rc+=r.rc;o.lk+=r.lk;o.vp+=r.vp;o.fl+=r.fl});
+ const H=['Criativo','Campanha','Investido','Visitas ao perfil','Custo/visita','Seguidores','Custo/seguidor','Alcance*','Impressões','Cliques no link','CTR','CPM'];
+ const rows=Object.values(mp).filter(o=>o.sp>0||o.im>0).map(o=>[o.ad,o.camp,o.sp,o.vp,o.vp?o.sp/o.vp:null,o.fl,o.fl?o.sp/o.fl:null,o.rc,o.im,o.lk,o.im?o.lk/o.im*100:null,o.im?o.sp/o.im*1000:null]);
+ if(!ADS.length){$('cr').innerHTML='<div class="h">Os dados por criativo ainda não foram coletados. Rode a atualização (workflow) para carregá-los.</div>';return}
+ rows.sort((p,q)=>{const u=p[CS.i],v=q[CS.i];if(typeof u==='string')return u.localeCompare(v,'pt-BR')*CS.d;return((u==null?-1:u)-(v==null?-1:v))*CS.d});
+ const F=[esc,esc,brl,num,brl,num,brl,num,num,num,pct,brl];
+ const best=rows.filter(r=>r[6]!=null).reduce((m,r)=>(m==null||r[6]<m?r[6]:m),null);
+ $('cr').innerHTML='<table><thead><tr>'+H.map((h,i)=>`<th data-i="${i}" class="${i>1?'n':''}">${esc(h)}${CS.i===i?(CS.d>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'+
+  (rows.length?rows.map(r=>'<tr>'+r.map((v,i)=>`<td class="${i>1?'n':'nm'}${i===6&&v!=null&&v===best&&rows.length>1?' good':''}">${v==null?'—':F[i](v)}</td>`).join('')+'</tr>').join(''):'<tr><td colspan="12">Sem investimento por criativo no período selecionado.</td></tr>')+'</tbody></table>';
+ $('cr').querySelectorAll('th').forEach(th=>th.onclick=()=>{const i=+th.dataset.i;CS={i,d:CS.i===i?-CS.d:(i<2?1:-1)};creatives()});
+}
 function campTable(X,goal){
  const names=NM[ac]||[];
- const all=names.map((nm,i)=>({nm,i,m:met(sums(ac,a,b,i))})).filter(x=>x.m.sp>0||x.m.im>0);
+ const all=names.map((nm,i)=>({nm,i,m:met(sums(ac,a,b,i))})).filter(x=>(x.m.sp>0||x.m.im>0)&&isAct(ac,x.i));
  const totM=met(sums(ac,a,b,'all')),tot=totM.sp;
  const show=cp==='all'?all:all.filter(x=>x.i==cp);
  const heads=['Campanha','Investido','% do investimento',X.rl,'Custo/'+X.rs,'Alcance*',goal?'Cliques únicos':'Cliques no link','Visitas ao perfil','Seguidores no Instagram','CPC','CTR','CPM'];
@@ -237,6 +273,7 @@ document.querySelectorAll('#vw button').forEach(t=>t.onclick=()=>{vw=t.dataset.v
 $('f').onchange=e=>{if(e.target.value)setR(day(e.target.value),Math.max(b,day(e.target.value)))};
 $('t').onchange=e=>{if(e.target.value)setR(Math.min(a,day(e.target.value)),day(e.target.value))};
 $('cp').onchange=e=>{cp=e.target.value;render()};
+$('at').onchange=e=>{onlyAct=e.target.checked;cp='all';fillCamp();render()};
 const cs=getComputedStyle(document.documentElement);
 Chart.defaults.font.family="'Montserrat',sans-serif";
 Chart.defaults.color=cs.getPropertyValue('--tx2').trim()||'#9aa0ae';
@@ -312,6 +349,8 @@ async function boot(){
  try{const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);J=await r.json()}
  catch(e){$('sum').textContent='Não foi possível carregar os dados agora. Atualize a página em instantes.';return}
  START=new Date(J.start+'T00:00:00Z');N=day(J.end);
+ ACT=J.active?Object.fromEntries(Object.entries(J.active).map(([k,v])=>[k,new Set(v)])):null;
+ ADS=((J.ads||{}).imp||[]).map(r=>({d:day(r[0]),camp:r[1],ad:r[2],sp:r[3],im:r[4],rc:r[5],lk:r[6],vp:r[7]||0,fl:r[8]||0})).filter(r=>r.d>=1&&r.d<=N);
  try{const rq=await fetch('leads-quality.json?t='+Date.now(),{cache:'no-store'});if(rq.ok){LQ=await rq.json();RQ=LQ.rows.map(r=>({d:day(r[0]),camp:r[1],ad:r[2],st:r[3],pl:r[4],ded:r[5],inv:r[6],car:r[7],hi:r[8],n:r[9]})).filter(r=>r.d>=1&&r.d<=N)}}catch(e){LQ=null}
  RA={};NM={};
  A.forEach(x=>{RA[x.k]=[];NM[x.k]=[]});
