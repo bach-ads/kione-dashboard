@@ -103,7 +103,7 @@ td.bar{min-width:120px}.mb{height:5px;background:rgba(255,255,255,.08);border-ra
   <div class="c"><h3>Em que etapa estão os leads</h3><div class="h">Situação atual de cada lead no CRM da Kione</div><div class="ch"><canvas id="cq1"></canvas></div></div>
   <div class="c"><h3>Leads por dia, por qualidade</h3><div class="h">Qualificados x em análise x descartados, pela data em que o lead chegou</div><div class="ch"><canvas id="cq2"></canvas></div></div>
 </div>
-<div class="c tw" style="margin-bottom:16px"><h3>Qualidade por criativo</h3><div class="h">Investimento ligado a cada anúncio pelo ad_id. Leads sem ID ficam em Não atribuído, sem investimento estimado</div><div id="qt2"></div></div>
+<div class="c tw" style="margin-bottom:16px"><h3>Qualidade por criativo</h3><div class="h">Anúncios com o mesmo nome aparecem somados em uma linha. Leads sem anúncio identificável ficam em Não atribuído, sem investimento estimado</div><div id="qt2"></div></div>
 <div class="c tw" style="margin-bottom:16px"><h3>O que o lead respondeu no formulário</h3><div class="h">% de leads qualificados em cada resposta: ajuda a ajustar as perguntas e o público</div><div id="qt3"></div></div>
 <div class="c" id="qlim" style="margin-bottom:16px" hidden></div>
 <p class="nt" id="qnote"></p>
@@ -303,27 +303,31 @@ c3=new Chart($('c3'),{type:'bar',data:{labels:[],datasets:A.map((x,i)=>({label:x
 const ST=[['venda','Venda','#4CAF50'],['comprometido','Comprometido','#8BC34A'],['reuniao','Reunião','#F9B233'],['qualificado','Qualificado','#E8C26A'],['potencial','Potencial (em análise)','#8c8c8c'],['perdido','Perdido','#c0504d'],['desqualificado','Desqualificado','#7a2f2f'],['outros','Sem status','#4d4d4d']];
 const QUAL=['qualificado','reuniao','comprometido','venda'],AVAN=['reuniao','comprometido','venda'],DESC=['perdido','desqualificado'];
 const MCQ=80,LOW=15,NA_KEY='',NA_NAME='Não atribuído / Não identificado';
-let EA=[],QSEL=null;
+let EA=[],QSEL=null,NAMES={};
+const nkey=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+// Criativos com o mesmo nome (mesmo em anúncios/IDs diferentes) contam numa linha só. Lead sem nome de anúncio usa o ad_id para achar o nome no Meta; sem nenhum dos dois fica Não atribuído.
+function keyify(){NAMES={};const byId={};EA.forEach(r=>{r.k=nkey(r.ad);if(r.k&&!NAMES[r.k])NAMES[r.k]=r.ad.trim();if(r.id)byId[r.id]=r.k});
+ RQ.forEach(r=>{let k=r.ad&&r.ad!=='Anúncio não identificado'?nkey(r.ad):(byId[r.id]||'');r.k=k;if(k&&!NAMES[k])NAMES[k]=r.ad&&r.ad!=='Anúncio não identificado'?r.ad.trim():k})}
 const cnt=(o,l)=>l.reduce((t,k)=>t+(o[k]||0),0);
 const tot_=o=>Object.values(o).reduce((s,v)=>s+v,0);
 function qMet(o){const t=tot_(o),q=cnt(o,QUAL),av=cnt(o,AVAN),d=cnt(o,DESC);return {t,q,av,d,v:o.venda||0,pq:t?q/t*100:null,pa:t?av/t*100:null,pd:t?d/t*100:null}}
 const insuf=(why)=>`<div class="v insuf">Dados insuficientes</div>`;
 function gauge(v,m){if(v==null)return '';const ok=v<=m,w=Math.min(v/m,1.6)/1.6*100;
  return `<span class="chip ${ok?'good':'bad'}">${ok?'Dentro da meta':'Acima da meta'} (até ${brl(m)})</span><div class="gb"><i style="width:${w}%;background:${ok?'#4CAF50':'#c0504d'}"></i><b style="left:${100/1.6}%"></b></div><div class="gl"><span>${brl(0)}</span><span>meta ${brl(m)}</span></div>`}
-function qName(k){if(k===NA_KEY)return NA_NAME;const e=EA.find(x=>x.id===k);return (e&&e.ad)||(LQ&&LQ.adNames&&LQ.adNames[k])||('Anúncio '+k)}
+function qName(k){return k===NA_KEY?NA_NAME:(NAMES[k]||k)}
 function quality(){
  const nm=cp==='all'?null:(NM.exp||[])[cp],nmsp=nm||'todas as campanhas';
  if(!LQ){$('sum').textContent='Os dados de qualidade ainda não foram carregados. Rode a atualização (workflow) ao menos uma vez após ativar esta aba.';['q1','q2'].forEach(i=>$(i).innerHTML='');return}
  const inR=(r,x,y)=>r.d>=x&&r.d<=y&&(nm==null||r.camp===nm);
  // universo de criativos no período/campanha: leads (planilha) + investimento (Meta, por anúncio)
  const U={};
- RQ.forEach(r=>{if(inR(r,a,b)){(U[r.id]=U[r.id]||{k:r.id,l:0,sp:0}).l+=r.n}});
- EA.forEach(r=>{if(inR(r,a,b)&&r.id){(U[r.id]=U[r.id]||{k:r.id,l:0,sp:0}).sp+=r.sp}});
+ RQ.forEach(r=>{if(inR(r,a,b)){(U[r.k]=U[r.k]||{k:r.k,l:0,sp:0}).l+=r.n}});
+ EA.forEach(r=>{if(inR(r,a,b)&&r.k){(U[r.k]=U[r.k]||{k:r.k,l:0,sp:0}).sp+=r.sp}});
  const keys=Object.values(U).sort((x,y)=>(x.k===NA_KEY)-(y.k===NA_KEY)||y.l-x.l||y.sp-x.sp).map(x=>x.k);
  const sel=new Set(QSEL===null?keys:keys.filter(k=>QSEL.has(k)));
  const isAll=sel.size===keys.length;
  qMenu(keys,sel,U);
- const pass=(r,x,y)=>inR(r,x,y)&&sel.has(r.id);
+ const pass=(r,x,y)=>inR(r,x,y)&&sel.has(r.k);
  const stg=(x,y,f)=>{const o={};RQ.forEach(r=>{if(pass(r,x,y)&&(!f||f(r)))o[r.st]=(o[r.st]||0)+r.n});return o};
  const tot=stg(a,b),m=qMet(tot);
  const n=b-a+1,pa=a-n,prev=pa>=1?qMet(stg(pa,a-1)):null;
@@ -331,8 +335,8 @@ function quality(){
  // investimento e leads usados nos custos
  let sp=null,ml=m,why='Sem investimento atribuível ao filtro',naL=0;
  if(isAll){const s=sums('exp',a,b,cp).sp;sp=s>0?s:null;why='Sem investimento no período'}
- else if(attr.length){const s=EA.reduce((t,r)=>t+(inR(r,a,b)&&sel.has(r.id)?r.sp:0),0);sp=s>0?s:null;
-  const ao={};RQ.forEach(r=>{if(pass(r,a,b)&&r.id!==NA_KEY)ao[r.st]=(ao[r.st]||0)+r.n});ml=qMet(ao);naL=hasNA?(tot_(tot)-ml.t):0;
+ else if(attr.length){const s=EA.reduce((t,r)=>t+(inR(r,a,b)&&sel.has(r.k)?r.sp:0),0);sp=s>0?s:null;
+  const ao={};RQ.forEach(r=>{if(pass(r,a,b)&&r.k!==NA_KEY)ao[r.st]=(ao[r.st]||0)+r.n});ml=qMet(ao);naL=hasNA?(tot_(tot)-ml.t):0;
   why=EA.length?'Sem investimento atribuível ao filtro':'Investimento por anúncio ainda não coletado'}
  else why=sel.size?'Estes leads não têm ID de anúncio: custo não calculado (sem estimativa)':'Nenhum criativo selecionado';
  const cpl=sp!=null&&ml.t?sp/ml.t:null,cq=sp!=null&&ml.q?sp/ml.q:null,cr=sp!=null&&ml.av?sp/ml.av:null;
@@ -370,7 +374,7 @@ function quality(){
  const thead=h=>'<thead><tr>'+h.map((x,i)=>`<th class="${i?'n':'nm'}">${x}</th>`).join('')+'</tr></thead>';
  const bar=(v,mx)=>v==null?'':`<div class="mb"><i style="width:${Math.min(v/mx,1.6)/1.6*100}%;background:${v<=mx?'#4CAF50':'#c0504d'}"></i><u style="left:${100/1.6}%"></u></div>`;
  const f=v=>v==null?'<span style="color:var(--tx2)">Dados insuficientes</span>':brl(v);
- const crow=k=>{const o={};RQ.forEach(r=>{if(inR(r,a,b)&&r.id===k)o[r.st]=(o[r.st]||0)+r.n});const mm=qMet(o),s=k===NA_KEY?null:(U[k].sp>0?U[k].sp:null);
+ const crow=k=>{const o={};RQ.forEach(r=>{if(inR(r,a,b)&&r.k===k)o[r.st]=(o[r.st]||0)+r.n});const mm=qMet(o),s=k===NA_KEY?null:(U[k].sp>0?U[k].sp:null);
   const c1=s!=null&&mm.t?s/mm.t:null,c2=s!=null&&mm.q?s/mm.q:null,c3=s!=null&&mm.av?s/mm.av:null,na=k===NA_KEY;
   return `<tr class="${na?'na':''}"><td class="nm">${esc(qName(k))}${!na&&mm.t<LOW?'<span class="tag w">volume baixo</span>':''}</td><td class="n">${na?'<span style="color:var(--tx2)">não atribuído</span>':(s!=null?brl(s):'<span style="color:var(--tx2)">sem dados</span>')}</td><td class="n">${num(mm.t)}</td><td class="n bar">${f(c1)}${bar(c1,META.cpl)}</td><td class="n">${num(mm.q)}</td><td class="n bar">${f(c2)}${bar(c2,MCQ)}</td><td class="n">${num(mm.av)}</td><td class="n">${f(c3)}</td><td class="n">${mm.t?pct(mm.pa):'—'}</td><td class="n">${num(mm.v)}</td></tr>`};
  let rowsH=keys.filter(k=>sel.has(k)).map(crow).join('');
@@ -382,14 +386,13 @@ function quality(){
  let h3='';F.forEach(([tt,fl,y,nn])=>{[[1,y],[0,nn]].forEach(([v,l])=>{const o=stg(a,b,r=>r[fl]===v),T=tot_(o);h3+=trow([tt+': '+l,num(T),T?pct(cnt(o,QUAL)/T*100)+(T<LOW?' <span class="tag w">volume baixo</span>':''):'—'])})});
  $('qt3').innerHTML=`<table>${thead(['Resposta','Leads','% qualificados'])}<tbody>${h3}</tbody></table>`;
  // limitações
- const mt=LQ.meta||{},allNA=RQ.filter(r=>inR(r,a,b)&&r.id===NA_KEY).reduce((s,r)=>s+r.n,0),allL=RQ.filter(r=>inR(r,a,b)).reduce((s,r)=>s+r.n,0);
+ const mt=LQ.meta||{},allNA=RQ.filter(r=>inR(r,a,b)&&r.k===NA_KEY).reduce((s,r)=>s+r.n,0),allL=RQ.filter(r=>inR(r,a,b)).reduce((s,r)=>s+r.n,0);
  let lim='';
- if(mt.temColunaAdId===false)lim+='<b>A planilha ainda não tem a coluna ad_id.</b> Sem ela nenhum lead pode ser ligado a um anúncio; todos aparecem como Não atribuído e os custos por criativo ficam como Dados insuficientes. ';
- else if(allNA)lim+=`<b>${num(allNA)} de ${num(allL)} leads (${pct(allNA/allL*100)})</b> estão sem ID de anúncio utilizável (formulário orgânico, link direto ou rastreamento perdido). Ficam como Não atribuído e não recebem investimento. `;
+ if(allNA)lim+=`<b>${num(allNA)} de ${num(allL)} leads (${pct(allNA/allL*100)})</b> estão sem anúncio identificável (sem nome nem ad_id: formulário orgânico, link direto ou rastreamento perdido). Ficam como Não atribuído e não recebem investimento. `;
  if(!EA.length)lim+='O investimento por anúncio da Expansão ainda não foi coletado: só o total sem filtro de criativo tem custo. ';
  $('qlim').innerHTML=lim?`<h3>Limitações deste período</h3><div class="h">${lim}</div>`:'';
  $('qlim').hidden=!lim;
- $('qnote').textContent=`Fontes: Meta Ads (investimento por anúncio) e planilha de cadastro (aba Cadastro - Lógica Condicional), atualizada em ${new Date(LQ.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Datas: o lead conta na data em que chegou (created_time, fuso de Brasília) e o investimento na data do dia no Meta; ambos filtrados pelo mesmo período. A planilha guarda só o status atual de cada lead, sem a data da mudança de etapa. ${mt.testes||0} testes e ${mt.duplicados||0} telefones repetidos foram ignorados. Qualificado = Qualificado, Reunião, Comprometido ou Venda; Potencial = em análise; Reunião ou além = Reunião, Comprometido ou Venda; Taxa de conversão = reunião ou além ÷ leads. Um lead só é ligado a um criativo pelo ad_id; sem ele fica como Não atribuído e o investimento nunca é rateado por estimativa. Sem filtro de criativo, o custo usa o investimento total da conta no Meta. Metas: CPL até ${brl(META.cpl)}; custo por lead qualificado até ${brl(MCQ)}; custo por reunião sem meta. Nenhum dado pessoal é publicado.`;
+ $('qnote').textContent=`Fontes: Meta Ads (investimento por anúncio) e planilha de cadastro (abas Cadastro - Lógica Condicional, 2.0 e 3.0; leads repetidos entre abas contam uma vez), atualizada em ${new Date(LQ.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Datas: o lead conta na data em que chegou (created_time, fuso de Brasília) e o investimento na data do dia no Meta; ambos filtrados pelo mesmo período. A planilha guarda só o status atual de cada lead, sem a data da mudança de etapa. ${mt.testes||0} testes e ${mt.duplicados||0} telefones repetidos foram ignorados. Qualificado = Qualificado, Reunião, Comprometido ou Venda; Potencial = em análise; Reunião ou além = Reunião, Comprometido ou Venda; Taxa de conversão = reunião ou além ÷ leads. Criativos com o mesmo nome são somados numa linha só (leads e investimento). O lead é ligado ao criativo pelo nome do anúncio no formulário (ou pelo ad_id); sem nenhum dos dois fica como Não atribuído e o investimento nunca é rateado por estimativa. Sem filtro de criativo, o custo usa o investimento total da conta no Meta. Metas: CPL até ${brl(META.cpl)}; custo por lead qualificado até ${brl(MCQ)}; custo por reunião sem meta. Nenhum dado pessoal é publicado.`;
 }
 function qMenu(keys,sel,U){
  const nsel=sel.size;$('mb').textContent=keys.length&&nsel===keys.length?`Todos os criativos (${keys.length})`:nsel===0?'Nenhum selecionado':nsel===1?qName([...sel][0]):nsel+' criativos selecionados';
@@ -413,6 +416,7 @@ async function boot(){
  ADS=((J.ads||{}).imp||[]).map(r=>({d:day(r[0]),camp:r[1],ad:r[2],sp:r[3],im:r[4],rc:r[5],lk:r[6],vp:r[7]||0,fl:r[8]||0})).filter(r=>r.d>=1&&r.d<=N);
  EA=((J.ads||{}).exp||[]).map(r=>({d:day(r[0]),camp:r[1],ad:r[2],sp:r[3],id:String(r[9]||'')})).filter(r=>r.d>=1&&r.d<=N);
  try{const rq=await fetch('leads-quality.json?t='+Date.now(),{cache:'no-store'});if(rq.ok){LQ=await rq.json();RQ=LQ.rows.map(r=>({d:day(r[0]),camp:r[1],ad:r[2],st:r[3],pl:r[4],ded:r[5],inv:r[6],car:r[7],hi:r[8],id:r[9]||'',n:r[10]})).filter(r=>r.d>=1&&r.d<=N)}}catch(e){LQ=null}
+ keyify();
  RA={};NM={};
  A.forEach(x=>{RA[x.k]=[];NM[x.k]=[]});
  A.forEach(x=>(J.rows[x.k]||[]).forEach(r=>{const d=day(r[0]);if(d<1||d>N)return;let i=NM[x.k].indexOf(r[1]);if(i<0){NM[x.k].push(r[1]);i=NM[x.k].length-1}RA[x.k].push([d,i,r[2],r[3],r[4],r[5],r[6],r[7],r[8]||0,r[9]||0,r[10]||0])}));
