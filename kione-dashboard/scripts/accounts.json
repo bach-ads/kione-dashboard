@@ -8,7 +8,9 @@
    "lead",
    "onsite_conversion.lead_grouped",
    "leadgen_grouped"
-  ]
+  ],
+  "ads": true,
+  "adExtras": false
  },
  {
   "key": "eve",

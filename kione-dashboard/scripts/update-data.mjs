@@ -138,7 +138,7 @@ async function fetchAds(acc) {
     let url = `https://graph.facebook.com/${VERSION}/act_${acc.id}/insights?${params}`;
     while (url) { const body = await getJson(url); raw.push(...(body.data || [])); url = body.paging?.next || null; }
     const ex = new Map();
-    for (const f of ['instagram_profile_follow', 'instagram_profile_visits']) {
+    for (const f of (acc.adExtras === false ? [] : ['instagram_profile_follow', 'instagram_profile_visits'])) {
       if (state[f] === false) continue;
       try { for (const [k, v] of await pullField(acc, since, until, f, 'ad')) ex.set(k + '|' + f, v); }
       catch (e) { state[f] = false; console.log(`::warning::${acc.name} (criativos): não foi possível ler "${f}" (${e.message.slice(0, 120)}).`); }
@@ -148,7 +148,7 @@ async function fetchAds(acc) {
       if (!spend && !imp) continue;
       const key = r.date_start + '|' + r.ad_id;
       rows.push([r.date_start, r.campaign_name, r.ad_name, +spend.toFixed(2), imp, Number(r.reach || 0), Number(r.inline_link_clicks || 0),
-        ex.get(key + '|instagram_profile_visits') || 0, ex.get(key + '|instagram_profile_follow') || 0]);
+        ex.get(key + '|instagram_profile_visits') || 0, ex.get(key + '|instagram_profile_follow') || 0, String(r.ad_id)]);
     }
   }
   rows.sort((a, b) => a[0].localeCompare(b[0]));

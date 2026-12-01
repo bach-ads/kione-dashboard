@@ -46,13 +46,14 @@ const H = values[0].map(norm);
 const col = (...names) => { for (const n of names) { const i = H.findIndex(h => h === n || h.startsWith(n)); if (i >= 0) return i; } return -1; };
 const C = {
   status: 0, // cabeçalho "id": nesta aba a coluna A guarda o STATUS do CRM
-  time: col('created_time'), ad: col('ad_name'), camp: col('campaign_name'), plat: col('platform'),
+  time: col('created_time'), ad: col('ad_name'), adid: col('ad_id'), camp: col('campaign_name'), plat: col('platform'),
   ded: col('qual_sera_o_seu_nivel_de_dedicacao'), inv: col('nosso_investimento_inicial'), car: col('como_voce_pretende_realizar'),
   name: col('nome_completo'), phone: col('telefone'), email: col('email'), prio: col('priority'),
 };
 if (C.time < 0 || C.camp < 0) { console.error('Cabeçalhos esperados não encontrados:', JSON.stringify(H)); process.exit(1); }
 
-const agg = new Map(), seenPhone = new Set(), meta = { total: 0, usados: 0, testes: 0, duplicados: 0, semData: 0, statusDesconhecido: 0 };
+const adNames = new Map(); // ad_id -> nome (só nomes de anúncio, sem dados pessoais)
+const agg = new Map(), seenPhone = new Set(), meta = { temColunaAdId: C.adid >= 0, semAdId: 0, total: 0, usados: 0, testes: 0, duplicados: 0, semData: 0, statusDesconhecido: 0 };
 const get = (r, i) => (i >= 0 ? r[i] ?? '' : '');
 const sorted = values.slice(1).filter(r => r.length).sort((x, y) => String(get(x, C.time)).localeCompare(String(get(y, C.time))));
 for (const r of sorted) {
@@ -72,12 +73,15 @@ for (const r of sorted) {
   const car = /carro/.test(norm(get(r, C.car))) ? 1 : 0;
   const hi = /high/.test(norm(get(r, C.prio))) ? 1 : 0;
   const plat = norm(get(r, C.plat)) || '-';
-  const k = [date, camp, ad, stage, plat, ded, inv, car, hi].join('\u0001');
+  // ad_id vem do Meta como "ag:1202..." ou só dígitos; guardamos só os dígitos. Sem ID utilizável => '' (Não atribuído). Nenhuma regra de atribuição por nome.
+  const adid = String(get(r, C.adid)).replace(/\D/g, '');
+  if (!adid) meta.semAdId++; else if (!adNames.has(adid) && ad !== 'Anúncio não identificado') adNames.set(adid, ad);
+  const k = [date, camp, ad, stage, plat, ded, inv, car, hi, adid].join('\u0001');
   agg.set(k, (agg.get(k) || 0) + 1); meta.usados++;
 }
-const rows = [...agg].map(([k, n]) => { const p = k.split('\u0001'); return [p[0], p[1], p[2], p[3], p[4], +p[5], +p[6], +p[7], +p[8], n]; }).sort((a, b) => a[0].localeCompare(b[0]));
-const out = { updatedAt: new Date().toISOString(), cols: ['data', 'campanha', 'anuncio', 'etapa', 'plataforma', 'dedicacao_integral', 'invest_imediato', 'carro_proprio', 'high_intent', 'leads'], meta, rows };
+const rows = [...agg].map(([k, n]) => { const p = k.split('\u0001'); return [p[0], p[1], p[2], p[3], p[4], +p[5], +p[6], +p[7], +p[8], p[9], n]; }).sort((a, b) => a[0].localeCompare(b[0]));
+const out = { updatedAt: new Date().toISOString(), cols: ['data', 'campanha', 'anuncio', 'etapa', 'plataforma', 'dedicacao_integral', 'invest_imediato', 'carro_proprio', 'high_intent', 'ad_id', 'leads'], meta, adNames: Object.fromEntries(adNames), rows };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT + '.tmp', JSON.stringify(out)); fs.renameSync(OUT + '.tmp', OUT);
-const by = {}; rows.forEach(r => by[r[3]] = (by[r[3]] || 0) + r[9]);
+const by = {}; rows.forEach(r => by[r[3]] = (by[r[3]] || 0) + r[10]);
 console.log('leads-quality.json:', JSON.stringify(meta), JSON.stringify(by));
