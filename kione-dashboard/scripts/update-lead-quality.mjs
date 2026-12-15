@@ -39,13 +39,14 @@ async function readSheets() {
   const flat = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s\u00a0\u200b]+/g, ' ').trim().toLowerCase();
   for (const want of TABS) {
     const tab = titles.find(t => flat(t) === flat(want));
-    if (!tab) throw new Error(`Aba "${want}" não encontrada. Abas visíveis para a conta de serviço: ` + JSON.stringify(titles));
+    if (!tab) { console.log(`::warning::Aba "${want}" não existe mais na planilha (ignorada). Abas visíveis: ` + JSON.stringify(titles)); continue; }
     // o nome da aba vai entre aspas simples (nomes como "... 2.0" são lidos como referência de célula sem elas)
     const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'" + tab.replace(/'/g, "''") + "'")}?majorDimension=ROWS`;
     const r = await fetch(url, { headers: { authorization: 'Bearer ' + tk } });
     const j = await r.json(); if (!r.ok) throw new Error(`Sheets API (aba "${tab}"): ` + JSON.stringify(j).slice(0, 300));
     out.push({ tab, values: j.values || [] });
   }
+  if (!out.length) throw new Error('Nenhuma das abas configuradas foi encontrada. Abas visíveis: ' + JSON.stringify(titles));
   return out;
 }
 
