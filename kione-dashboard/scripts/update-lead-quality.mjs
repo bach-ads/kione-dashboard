@@ -32,8 +32,15 @@ async function readSheets() {
   if (!raw) { console.error('Defina GOOGLE_SERVICE_ACCOUNT_JSON.'); process.exit(1); }
   const tk = await googleToken(JSON.parse(raw));
   const out = [];
-  for (const tab of TABS) {
-    // o nome da aba vai entre aspas simples: sem elas, nomes como "... 2.0" são lidos como referência de célula (erro 400 "Unable to parse range")
+  // Descobre os nomes reais das abas (podem ter espaços/caracteres invisíveis diferentes do digitado) e casa pelo nome normalizado
+  const mr = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}?fields=sheets.properties.title`, { headers: { authorization: 'Bearer ' + tk } });
+  const mj = await mr.json(); if (!mr.ok) throw new Error('Sheets API (lista de abas): ' + JSON.stringify(mj).slice(0, 300));
+  const titles = (mj.sheets || []).map(x => x.properties.title);
+  const flat = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s\u00a0\u200b]+/g, ' ').trim().toLowerCase();
+  for (const want of TABS) {
+    const tab = titles.find(t => flat(t) === flat(want));
+    if (!tab) throw new Error(`Aba "${want}" não encontrada. Abas visíveis para a conta de serviço: ` + JSON.stringify(titles));
+    // o nome da aba vai entre aspas simples (nomes como "... 2.0" são lidos como referência de célula sem elas)
     const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'" + tab.replace(/'/g, "''") + "'")}?majorDimension=ROWS`;
     const r = await fetch(url, { headers: { authorization: 'Bearer ' + tk } });
     const j = await r.json(); if (!r.ok) throw new Error(`Sheets API (aba "${tab}"): ` + JSON.stringify(j).slice(0, 300));
