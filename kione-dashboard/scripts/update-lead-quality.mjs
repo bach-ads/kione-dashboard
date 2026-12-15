@@ -33,7 +33,8 @@ async function readSheets() {
   const tk = await googleToken(JSON.parse(raw));
   const out = [];
   for (const tab of TABS) {
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(tab)}?majorDimension=ROWS`;
+    // o nome da aba vai entre aspas simples: sem elas, nomes como "... 2.0" são lidos como referência de célula (erro 400 "Unable to parse range")
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'" + tab.replace(/'/g, "''") + "'")}?majorDimension=ROWS`;
     const r = await fetch(url, { headers: { authorization: 'Bearer ' + tk } });
     const j = await r.json(); if (!r.ok) throw new Error(`Sheets API (aba "${tab}"): ` + JSON.stringify(j).slice(0, 300));
     out.push({ tab, values: j.values || [] });

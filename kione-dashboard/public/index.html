@@ -303,7 +303,7 @@ c3=new Chart($('c3'),{type:'bar',data:{labels:[],datasets:A.map((x,i)=>({label:x
 const ST=[['venda','Venda','#4CAF50'],['comprometido','Comprometido','#8BC34A'],['reuniao','Reunião','#F9B233'],['qualificado','Qualificado','#E8C26A'],['potencial','Potencial (em análise)','#8c8c8c'],['perdido','Perdido','#c0504d'],['desqualificado','Desqualificado','#7a2f2f'],['outros','Sem status','#4d4d4d']];
 const QUAL=['qualificado','reuniao','comprometido','venda'],AVAN=['reuniao','comprometido','venda'],DESC=['perdido','desqualificado'];
 const MCQ=80,LOW=15,NA_KEY='',NA_NAME='Não atribuído / Não identificado';
-let EA=[],QSEL=null,NAMES={};
+let EA=[],QSEL=null,NAMES={},LQERR='';
 const nkey=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 // Criativos com o mesmo nome (mesmo em anúncios/IDs diferentes) contam numa linha só. Lead sem nome de anúncio usa o ad_id para achar o nome no Meta; sem nenhum dos dois fica Não atribuído.
 function keyify(){NAMES={};const byId={};EA.forEach(r=>{r.k=nkey(r.ad);if(r.k&&!NAMES[r.k])NAMES[r.k]=r.ad.trim();if(r.id)byId[r.id]=r.k});
@@ -317,7 +317,7 @@ function gauge(v,m){if(v==null)return '';const ok=v<=m,w=Math.min(v/m,1.6)/1.6*1
 function qName(k){return k===NA_KEY?NA_NAME:(NAMES[k]||k)}
 function quality(){
  const nm=cp==='all'?null:(NM.exp||[])[cp],nmsp=nm||'todas as campanhas';
- if(!LQ){$('sum').textContent='Os dados de qualidade ainda não foram carregados. Rode a atualização (workflow) ao menos uma vez após ativar esta aba.';['q1','q2'].forEach(i=>$(i).innerHTML='');return}
+ if(!LQ){$('sum').innerHTML='Os dados de qualidade não foram carregados'+(LQERR?': <b>'+esc(LQERR)+'</b>':'')+'. Isso quase sempre significa que o passo "Qualidade do lead" do workflow falhou ou ainda não rodou: abra o log desse passo no GitHub Actions. O arquivo leads-quality.json precisa existir no site publicado.';$('mb').textContent='Sem dados';$('mp').innerHTML='';['q1','q2'].forEach(i=>$(i).innerHTML='');return}
  const inR=(r,x,y)=>r.d>=x&&r.d<=y&&(nm==null||r.camp===nm);
  // universo de criativos no período/campanha: leads (planilha) + investimento (Meta, por anúncio)
  const U={};
@@ -415,7 +415,7 @@ async function boot(){
  ACT=J.active?Object.fromEntries(Object.entries(J.active).map(([k,v])=>[k,new Set(v)])):null;
  ADS=((J.ads||{}).imp||[]).map(r=>({d:day(r[0]),camp:r[1],ad:r[2],sp:r[3],im:r[4],rc:r[5],lk:r[6],vp:r[7]||0,fl:r[8]||0})).filter(r=>r.d>=1&&r.d<=N);
  EA=((J.ads||{}).exp||[]).map(r=>({d:day(r[0]),camp:r[1],ad:r[2],sp:r[3],id:String(r[9]||'')})).filter(r=>r.d>=1&&r.d<=N);
- try{const rq=await fetch('leads-quality.json?t='+Date.now(),{cache:'no-store'});if(rq.ok){LQ=await rq.json();RQ=LQ.rows.map(r=>({d:day(r[0]),camp:r[1],ad:r[2],st:r[3],pl:r[4],ded:r[5],inv:r[6],car:r[7],hi:r[8],id:r[9]||'',n:r[10]})).filter(r=>r.d>=1&&r.d<=N)}}catch(e){LQ=null}
+ try{const rq=await fetch('leads-quality.json?t='+Date.now(),{cache:'no-store'});if(!rq.ok)LQERR='HTTP '+rq.status+' (arquivo leads-quality.json não encontrado no site publicado)';if(rq.ok){LQ=await rq.json();RQ=LQ.rows.map(r=>({d:day(r[0]),camp:r[1],ad:r[2],st:r[3],pl:r[4],ded:r[5],inv:r[6],car:r[7],hi:r[8],id:r[9]||'',n:r[10]})).filter(r=>r.d>=1&&r.d<=N)}}catch(e){LQ=null;LQERR=String(e&&e.message||e)}
  keyify();
  RA={};NM={};
  A.forEach(x=>{RA[x.k]=[];NM[x.k]=[]});
